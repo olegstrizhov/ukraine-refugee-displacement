@@ -18,7 +18,7 @@ editor: visual
 
 Russia’s full-scale invasion of Ukraine in February 2022 led to **one of the largest** displacement crises in Europe in recent history. Millions of Ukrainians were forced to leave their homes, either becoming internally displaced within Ukraine or seeking protection in other countries.
 
-This project is also **personal to me**. I am Russian, but I grew up in Ukraine, and I was there when the full-scale war began. That experience shaped my own path to the United States. Four years later, as a data science student at a university in America, I wanted to use this project to better understand the scale of displacement that affected so many people.
+This project is also **personal to me**. I am Russian, but I grew up in Ukraine, and I was there when the full-scale war began. That experience shaped my own path to the United States. Four years later, as a data science student at a university in the United States, I wanted to use this project to better understand the scale of displacement that affected so many people.
 
 Using data from the UNHCR Refugee Data Finder, this project visualizes how Ukrainian displacement changed after 2022. **The main focus** is on refugees, internally displaced people, and the countries that hosted Ukrainian refugees between 2020 and 2025.
 
