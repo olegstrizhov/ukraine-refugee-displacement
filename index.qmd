@@ -1,0 +1,421 @@
+---
+title: "Ukrainian Displacement After the 2022 Russian Invasion"
+author: "Oleg A. Strizhov"
+format: 
+  html:
+    toc: true
+    toc-depth: 2
+    theme: lumen
+    embed-resources: true
+execute:
+  echo: false
+  warning: false
+  message: false
+editor: visual
+---
+
+## Introduction
+
+Russia’s full-scale invasion of Ukraine in February 2022 led to **one of the largest** displacement crises in Europe in recent history. Millions of Ukrainians were forced to leave their homes, either becoming internally displaced within Ukraine or seeking protection in other countries.
+
+This project is also **personal to me**. I am Russian, but I grew up in Ukraine, and I was there when the full-scale war began. That experience shaped my own path to the United States. Four years later, as a data science student at a university in America, I wanted to use this project to better understand the scale of displacement that affected so many people.
+
+Using data from the UNHCR Refugee Data Finder, this project visualizes how Ukrainian displacement changed after 2022. **The main focus** is on refugees, internally displaced people, and the countries that hosted Ukrainian refugees between 2020 and 2025.
+
+```{r}
+# ---- Packages ----
+library(tidyverse)
+library(scales)
+library(sf)
+library(rnaturalearth)
+library(rnaturalearthdata)
+library(plotly)
+library(leaflet)
+
+# ---- Load Data ----
+ukraine_data = read_csv("persons_of_concern.csv")
+
+# ---- Clean UNHCR data ----
+ukraine_clean = ukraine_data |>
+     rename(year = Year,
+            asylum_country = `Country of Asylum`,
+            origin_country = `Country of Origin`,
+            asylum_iso = `Country of Asylum ISO`,
+            origin_iso = `Country of Origin ISO`,
+            refugees = Refugees,
+            asylum_seekers = `Asylum-seekers`,
+            idps = IDPs
+     ) |>
+     mutate(asylum_country = recode(
+       asylum_country, 
+       "United Kingdom of Great Britain and Northern Ireland" = "UK",
+       "Netherlands (Kingdom of the)" = "Netherlands"))
+```
+
+## Displacement Increased Sharply After 2022
+
+Displacement in Ukraine did not begin in 2022. Military conflict in eastern Ukraine had already forced hundreds of thousands of people from their homes for years before the full-scale invasion.
+
+However, the full-scale Russian invasion in February 2022 dramatically increased the scale of displacement. In the UNHCR (*United Nations Refugee Agency*) data used for this project, Ukraine had about **900 000** refugees and internally displaced people in 2021. By 2022, those numbers rose to **over 11 million** people.
+
+The first chart compares **two major forms** of Ukrainian displacement: **refugees** outside Ukraine and **internally displaced people** within Ukraine. The asylum-seeker counts were excluded because their values were much smaller than the other two categories, making them harder to visualize clearly.
+
+```{r}
+# ---- Graph 1 data: yearly displacement totals ----
+yearly_summary = ukraine_clean |> group_by(year) |> 
+  summarize(
+    total_refugees = sum(refugees, na.rm = TRUE),
+    total_idps = sum(idps, na.rm = TRUE)
+  )
+
+yearly_long_main = yearly_summary |> 
+  pivot_longer(
+    cols = c(total_refugees, total_idps),
+    names_to = "population_type",
+    values_to = "count"
+  ) |> 
+  mutate(
+    population_type = recode(
+      population_type,
+      total_idps = "IDPs",
+      total_refugees = "Refugees"
+    )
+  )
+
+# ---- Graph 1: Ukrainian displacement by population type ----
+graph1 = ggplot(
+  yearly_long_main,
+  aes(
+    x = factor(year),
+    y = count,
+    fill = population_type,
+    text = paste(
+      year,
+      "<br>",
+      label_number(big.mark = " ")(count),
+      "<br>",
+      population_type
+    )
+  )
+)+
+  geom_col() +
+  geom_vline(xintercept = 2.5, linetype = 'dashed', color = 'red') +
+  annotate("text", x = 3.5, y = 12000000, label = 'Feb 2022 Invasion', color ='red') +
+  scale_y_continuous(labels = label_number(big.mark = " ")) +
+  scale_fill_manual(values = c("IDPs" = "#d95f02","Refugees" = "#1b9e77")) +
+  labs(
+    title = "Ukrainian Displacement by Population Type, 2020-2025",
+    x = "Year",
+    y = "Number of People",
+    fill = "Population Type"
+  ) +
+  theme_minimal()
+
+# add hover
+ggplotly(graph1, tooltip = "text")
+```
+
+*Note: Double-click on the Legend category to isolate one trace.*
+
+**Key takeaway.** The full-scale invasion did not start displacement in Ukraine, but it dramatically expanded the scale of the crisis.
+
+## Refugee Hosting Shifted Across Major Host Countries
+
+After 2022, millions of Ukrainians sought protection outside Ukraine. However, refugee hosting was not evenly distributed across all countries. Some countries became major host destinations and continued to host large Ukrainian refugee populations through 2025.
+
+The next chart follows the **top six host countries**, selected based on their Ukrainian refugee counts in 2025. This makes it easier to see how the largest host countries changed over time, rather than comparing every country in the dataset at once.
+
+```{r}
+# ---- Graph 2 data: top host countries over time ----
+top_countries = ukraine_clean |> 
+  filter(year == 2025) |> 
+  arrange(desc(refugees)) |> 
+  slice_head(n=6) |> 
+  pull(asylum_country)
+
+# Keep all years for those same top host countries.
+top_hosts_over_time = ukraine_clean |> 
+  filter(asylum_country %in% top_countries)
+
+# ---- Graph 2: Ukrainian refugees by top host country ----
+graph2 = ggplot(
+  top_hosts_over_time, 
+  aes(x = year, 
+      y = refugees, 
+      color = asylum_country,
+      group = asylum_country,
+      text = paste(year, "<br>", label_number(big.mark = " ")(refugees), 
+                   "<br>", asylum_country))) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  scale_y_continuous(labels = label_number(big.mark = " ")) +
+  scale_color_brewer(palette = "Dark2") +
+  labs(
+    title = "Ukrainian Refugees by Top Host Country, 2020-2025",
+    subtitle = "Top host countries selected based on 2025 refugee counts",
+    x = "Year",
+    y = "Number of Refugees",
+    color = "Country of Asylum") +
+  theme_minimal()
+
+# hover 
+ggplotly(graph2, tooltip = "text")
+```
+
+*Note: Hover over each line to see the refugee count for that country and year. Double-click on the Legend category to isolate one trace.*
+
+**Key takeaway.** The refugee crisis was international, but the largest recorded refugee populations were concentrated in a smaller group of major host countries.
+
+## Refugee Hosting Was Concentrated in a Few Countries
+
+By 2025, Ukrainian refugees have tried to settle across various countries, but the distribution was not equal. A smaller group of countries hosted a large share of the recorded Ukrainian refugee population.
+
+This chart focuses on the **top five host countries in 2025** and combines all remaining countries into **Other Countries** *(see note underneath the graph)*. Since this combined category makes up a large part of the chart, we will also look into some of them.
+
+```{r}
+# ---- Graph 3 data: 2025 refugee share by host country ----
+refugee_share_2025 = ukraine_clean |> 
+  filter(year == 2025) |> 
+  arrange(desc(refugees)) |> 
+  mutate(
+    rank = row_number(),
+    host_group = if_else(rank <= 5, asylum_country, "Other Countries")
+  ) |> 
+  group_by(host_group) |> 
+  summarize(
+    refugees = sum(refugees, na.rm = TRUE)
+  ) |> 
+  mutate(refugee_share = refugees / sum(refugees))
+
+# Additional variables for the written note below the graph. 
+# These identify which countries are grouped inside "Other Countries".
+other_countries_2025 = ukraine_clean |>
+  filter(year == 2025) |>
+  arrange(desc(refugees)) |>
+  mutate(
+    total_refugees_2025 = sum(refugees, na.rm = TRUE),
+    rank = row_number(),
+    refugee_share = refugees / total_refugees_2025
+  ) |>
+  filter(rank > 5, refugees > 0) |>
+  select(
+    rank,
+    asylum_country,
+    refugees,
+    refugee_share
+  )
+
+# and count them  :
+other_countries_2025_count = other_countries_2025 |> 
+     summarize(number_of_other_countries = n())
+
+
+# ---- Graph 3: share of Ukrainian refugees by host country ----
+graph3 = ggplot(refugee_share_2025, aes(x = "", y = refugee_share, fill = host_group)) +
+  geom_col(color = "white", linewidth = 0.2) +
+  coord_polar(theta = "y") +
+  scale_fill_brewer(palette = "Set2") +
+  labs(
+    title = "Share of Ukrainian Refugees by Host Country, 2025",
+    subtitle = "Top 5 host countries compared with all other countries",
+    fill = "Host Country"
+  ) + 
+  theme_void()
+
+graph3
+```
+
+*Note: 'Other Countries' combines `r other_countries_2025_count$number_of_other_countries` host countries outside the top five and represents Romania(3.8%), Canada(3.3%), Moldova(2.8%), Slovakia(2.7%), Netherlands(2.5%), and others.*
+
+**Key takeaway.** By 2025, Ukrainian refugee hosting was concentrated among a few major host countries, but a large share was still distributed across many others.
+
+## How did Refugee Distribution Change From 2022 to 2025?
+
+The previous chart showed how Ukrainian refugee hosting was distributed in 2025. However, refugee hosting was not static after the first year of the full-scale invasion. Some countries experienced an increase in the refugee count, while others recorded decreases.
+
+This chart compares Ukrainian refugee counts in **2022** and **2025** for the top ten host countries based on their 2025 counts. Positive values mean that a country had more recorded Ukrainian refugees in 2025 than in 2022, while negative values mean that the recorded count decreased.
+
+```{r}
+# ---- Graph 4 data: refugee count change from 2022 to 2025 ----
+change_data_2022_2025 = ukraine_clean |> 
+filter(year %in% c(2022, 2025)) |> 
+select(year, asylum_country, refugees) |> 
+pivot_wider(
+  names_from = year,
+  names_prefix = "year_", #adds prefix to column_name 
+  values_from = refugees) |> 
+mutate(change = year_2025 - year_2022) |> 
+arrange(desc(year_2025)) |> 
+slice_head(n = 10)
+
+# ---- Graph 4: change in Ukrainian refugees by host country ----
+graph4 = ggplot(change_data_2022_2025,
+       aes(x = reorder(asylum_country, change), y = change, fill = change)) +
+  geom_col() +
+  coord_flip() +
+  scale_y_continuous(labels = label_number(big.mark = " ")) +
+  scale_fill_gradient2(
+    low = "#d73027",
+    mid = "#f7f7f7",
+    high = "#1a9850",
+    midpoint = 0
+  ) +
+  guides(fill = 'none') +
+  labs(
+    title = "Change in Ukrainian Refugees by Host Country, 2022-2025",
+    subtitle = "Comparing 2022 and 2025 in refugee counts",
+    x = "Country of Asylum",
+    y = "Change in Number of Refugees",
+    fill = "Change"
+  ) +
+  theme_minimal()
+
+graph4
+```
+
+**Key takeaway.** Among the top ten 2025 host countries, most recorded higher Ukrainian refugees than in 2022. Czechia was the main exception, with its recorded Ukrainian population decline by almost **40 000 people.**
+
+## Ukraine's Population Remains Below the 2021 Baseline
+
+Previous charts focused on the refugees and their distribution across different countries. To add another layer to the story, this chart looks at Ukraine's overall population compared with its 2021 level.
+
+I use **2021 as the baseline** because it was the last full year before the full-scale invasion. In this chart, **2021 is treated as 100%**, and every other year is compared to that level.
+
+```{r}
+# ---- Graph 5 data: Ukraine population relative to 2021 ----
+ukraine_population = tibble(
+  year = c(2020, 2021, 2022, 2023, 2024, 2025, 2026),
+  population = c(44680014, 44298640, 41048766, 37732836, 
+                 37860221, 38980376, 39535849)
+)
+
+# Use 2021 as the pre-invasion baseline.
+ukraine_population_index = ukraine_population |> 
+  mutate(
+    baseline_population = population[year == 2021],
+    population_percent = population / baseline_population * 100,
+    change_type = if_else(population_percent >= 100, "At or above 2021", "Below 2021")
+  )
+
+# ---- Graph 5: Ukraine population relative to 2021 ----
+graph5 = ggplot(ukraine_population_index, 
+       aes(x = factor(year), y = population_percent, color = change_type)) +
+  geom_segment(aes(xend = factor(year), y = 100, yend = population_percent), linewidth = 1) +
+  geom_point(size = 4) +
+  geom_hline(yintercept = 100, linetype = "dashed") +
+  scale_y_continuous(labels = label_number(suffix = "%")) +
+  scale_color_manual(
+  values = c(
+    "At or above 2021" = "#1b9e77",
+    "Below 2021" = "#d95f02"
+  )
+) +
+  labs(
+    title = "Ukraine Population Relative to 2021",
+    subtitle = "The 2021 baseline population was 44 298 640",
+    x = "Year",
+    y = "Population Relative to 2021",
+    color = "Comparison to 2021"
+  ) + theme_minimal()
+
+graph5
+```
+
+::: callout-note
+This graph is using a separate population dataset, which is why 2026 appears here and does not appear on the other charts.
+:::
+
+*Note: The y-axis starts below 100% to make year-to-year differences easier to see.*
+
+**Key takeaway.** Even when Ukraine's population began to rise after hitting its lowest point, it remained below the 2021 pre-invasion baseline, showing that the **demographic effects of the war are ongoing.**
+
+## Ukrainian Refugee Hosting Across Europe
+
+After looking at totals, trends, shares, and population change, the final map brings the story back to geography. By the end of 2025, Ukrainian refugees were hosted across much of Europe, but the number of recorded refugees **varied greatly** by country.
+
+This interactive map shows European host countries shaded by their recorded Ukrainian refugee population in 2025. Darker colors represent higher refugee counts. Clicking on a country shows the recorded refugee count for that country.
+
+```{r}
+# ---- Graph 6 data: 2025 Ukrainian refugees in Europe ----
+map_data_2025 = ukraine_clean |> 
+  filter(year == 2025) |> 
+  select(
+    asylum_country,
+    asylum_iso,
+    refugees
+  ) |> 
+  filter(refugees > 0)
+
+europe_map = ne_countries(
+  scale = "medium",
+  continent = "Europe",
+  returnclass = "sf"
+)
+
+ukraine_refugee_EUmap = europe_map |> 
+  filter(name != "Russia") |> 
+  left_join(
+    map_data_2025,
+    by = c("iso_a3" = "asylum_iso")
+  ) |> 
+  mutate(
+    refugee_label = if_else( 
+      is.na(refugees), 
+      "No recorded Ukrainian refugee count",
+      paste0(label_number(big.mark = " ")(refugees), " refugees") 
+    ), 
+    popup_text = paste0(
+      "<strong>",
+      name,
+      "</strong><br>",
+      refugee_label
+    ) 
+  )
+
+# ---- Graph 6: interactive map of Ukrainian refugee hosting in Europe ----
+# Leaflet is used because it gives a cleaner interactive map than ggplotly with geom_sf().
+pal = colorNumeric(
+  palette = "Blues",
+  domain = ukraine_refugee_EUmap$refugees,
+  na.color = "gray90" 
+) 
+
+leaflet(ukraine_refugee_EUmap) |> 
+  setView(lng = 20, lat = 53, zoom = 4) |> 
+  addPolygons( 
+    fillColor = ~pal(refugees), 
+    fillOpacity = 0.8,
+    color = "white",
+    weight = 1,
+    popup = ~popup_text, 
+    highlightOptions = highlightOptions( 
+      weight = 2, 
+      color = "black", 
+      bringToFront = TRUE 
+    ) 
+  ) |> 
+  addLegend( 
+    pal = pal,
+    values = ~refugees,
+    title = "Refugees",
+    position = "bottomright" 
+  )
+```
+
+::: callout-note
+Russia is not displayed because the boundary data caused a border misalignment in this map.
+:::
+
+**Key takeaway.** The map shows that Ukrainian refugee hosting was geographically widespread across Europe, but **unevenly distributed.** Some countries hosted much larger recorded refugee populations than others, likely reflecting a mix of geography, migration routes, government policies, and each country’s capacity to receive refugees.
+
+## Conclusion
+
+Overall, the project shows that Ukrainian displacement after 2022 was not only sudden, but also **long-lasting and geographically widespread**. Refugee and internal displacement counts rose sharply after the full-scale invasion, major host countries continued to change through 2025, and Ukraine’s population remained **below its 2021 baseline**. Together, these visuals show displacement as both a humanitarian **crisis** and a **long-term** demographic issue.
+
+## Sources
+
+- [UNHCR Refugee Data Finder](https://www.unhcr.org/refugee-statistics/download)
+- [UNHCR Ukraine Situation Page](https://data.unhcr.org/en/situations/ukraine)
+- [UNHCR Refugees and Asylum-Seekers from Ukraine - Data Visualization](https://data.unhcr.org/en/dataviz/107)
+- [Worldometer Ukraine Population Data](https://www.worldometers.info/world-population/ukraine-population/)
+- [PopulationPyramid Ukraine Population Data](https://www.populationpyramid.net/ukraine/2021/)
